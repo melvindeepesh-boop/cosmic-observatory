@@ -1,0 +1,910 @@
+/* ==========================================================================
+   Design Tokens & Fonts
+   ========================================================================== */
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap');
+
+:root {
+  --font-hud: 'Rajdhani', sans-serif;
+  --font-mono: 'Share Tech Mono', monospace;
+
+  /* Cyberpunk Color Palette */
+  --bg-deep: #020205;
+  --color-cyan: #00f0ff;
+  --color-magenta: #ff0055;
+  --color-purple: #9d4edd;
+  --color-green: #00ff66;
+  --color-orange: #ffaa00;
+  --color-text: #e2e8f0;
+  --color-muted: #64748b;
+  
+  /* Glassmorphic Styles */
+  --glass-bg: rgba(6, 10, 24, 0.72);
+  --glass-border: rgba(0, 240, 255, 0.15);
+  --glass-glow: inset 0 0 15px rgba(0, 240, 255, 0.04), 0 8px 32px 0 rgba(0, 0, 0, 0.75);
+}
+
+/* ==========================================================================
+   Base Elements & Global Setup
+   ========================================================================== */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+body, html {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-deep);
+  color: var(--color-text);
+  font-family: var(--font-hud);
+  font-weight: 500;
+  letter-spacing: 0.05em;
+}
+
+/* CRT Scanline & Grid Effect Overlay */
+.overlay-screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.2) 50%);
+  background-size: 100% 4px;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.45;
+}
+
+.overlay-screen::before {
+  content: ' ';
+  display: block;
+  position: absolute;
+  top: 0; left: 0; bottom: 0; right: 0;
+  background: radial-gradient(circle, rgba(0, 240, 255, 0.03) 0%, rgba(0, 0, 0, 0) 80%);
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Three.js Canvas Container
+   ========================================================================== */
+#canvas-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+/* ==========================================================================
+   Heads Up Display (HUD) Layout
+   ========================================================================== */
+#hud-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 10;
+  pointer-events: none; /* Let pointer pass through to Three.js canvas */
+  display: grid;
+  grid-template-columns: 320px 1fr 340px;
+  grid-template-rows: 70px 1fr 200px;
+  grid-template-areas:
+    "header header header"
+    "left   center right"
+    "bottom bottom bottom-right";
+  padding: 15px;
+  gap: 15px;
+}
+
+/* Enable pointer events on HUD panels to allow interaction */
+.hud-panel {
+  pointer-events: auto;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-glow);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.hud-panel:hover {
+  border-color: rgba(0, 240, 255, 0.3);
+  box-shadow: inset 0 0 20px rgba(0, 240, 255, 0.08), 0 8px 36px 0 rgba(0, 0, 0, 0.85);
+}
+
+/* Cyber-Corner Clipped Panel Cutouts */
+.cyber-clipped {
+  clip-path: polygon(
+    0px 0px,
+    calc(100% - 15px) 0px,
+    100% 15px,
+    100% 100%,
+    15px 100%,
+    0px calc(100% - 15px)
+  );
+}
+
+/* ==========================================================================
+   HUD Header
+   ========================================================================== */
+.hud-header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  border-bottom: 2px solid rgba(0, 240, 255, 0.3);
+  clip-path: polygon(0 0, 100% 0, 99% 100%, 1% 100%);
+}
+
+.hud-header .brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hud-header .logo-glow {
+  width: 12px;
+  height: 12px;
+  background-color: var(--color-cyan);
+  border-radius: 50%;
+  box-shadow: 0 0 10px var(--color-cyan);
+  animation: pulse-glow 2s infinite ease-in-out;
+}
+
+.hud-header h1 {
+  font-size: 1.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 0 10px rgba(0, 240, 255, 0.4);
+}
+
+.hud-header .system-stats {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.hud-header .stat-item {
+  font-size: 0.95rem;
+  font-family: var(--font-mono);
+  color: var(--color-muted);
+}
+
+.hud-header .stat-item span {
+  color: var(--color-cyan);
+  font-weight: 600;
+}
+
+.audio-toggle-btn {
+  background: transparent;
+  border: 1px solid var(--color-cyan);
+  color: var(--color-cyan);
+  padding: 6px 14px;
+  font-family: var(--font-hud);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 0 5px rgba(0, 240, 255, 0.2);
+}
+
+.audio-toggle-btn:hover {
+  background: var(--color-cyan);
+  color: var(--bg-deep);
+  box-shadow: 0 0 15px var(--color-cyan);
+  transform: translateY(-1px);
+}
+
+.audio-toggle-btn.muted {
+  border-color: var(--color-muted);
+  color: var(--color-muted);
+  box-shadow: none;
+}
+
+.audio-toggle-btn.muted:hover {
+  background: var(--color-muted);
+  color: var(--bg-deep);
+}
+
+/* ==========================================================================
+   HUD Left - Telemetry Feed
+   ========================================================================== */
+.hud-left {
+  grid-area: left;
+}
+
+.panel-header {
+  padding: 12px 15px;
+  background: rgba(0, 240, 255, 0.08);
+  border-bottom: 1px solid rgba(0, 240, 255, 0.2);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.panel-header h2 {
+  font-size: 1.1rem;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--color-cyan);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel-header .deco-dots {
+  display: flex;
+  gap: 3px;
+}
+
+.panel-header .deco-dots span {
+  width: 4px;
+  height: 4px;
+  background-color: var(--color-cyan);
+  border-radius: 50%;
+  opacity: 0.5;
+}
+
+.panel-body {
+  padding: 15px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+/* Custom Scrollbars */
+.panel-body::-webkit-scrollbar {
+  width: 5px;
+}
+.panel-body::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.02);
+}
+.panel-body::-webkit-scrollbar-thumb {
+  background: rgba(0, 240, 255, 0.2);
+  border-radius: 2px;
+}
+.panel-body::-webkit-scrollbar-thumb:hover {
+  background: var(--color-cyan);
+}
+
+/* Target Satellite Selection List */
+.satellite-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+.sat-item {
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.01);
+  padding: 12px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sat-item:hover {
+  background: rgba(0, 240, 255, 0.05);
+  border-color: rgba(0, 240, 255, 0.3);
+}
+
+.sat-item.active {
+  background: rgba(0, 240, 255, 0.12);
+  border-color: var(--color-cyan);
+  box-shadow: inset 0 0 10px rgba(0, 240, 255, 0.1);
+}
+
+.sat-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sat-name {
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #fff;
+  font-size: 1rem;
+}
+
+.sat-item.active .sat-name {
+  color: var(--color-cyan);
+}
+
+.sat-status {
+  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  padding: 1px 6px;
+  border-radius: 2px;
+  background-color: rgba(0, 255, 102, 0.1);
+  color: var(--color-green);
+  border: 1px solid rgba(0, 255, 102, 0.2);
+}
+
+.sat-item.active .sat-status {
+  box-shadow: 0 0 5px rgba(0, 255, 102, 0.4);
+}
+
+.sat-details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  transition: color 0.2s ease;
+}
+
+.sat-item.active .sat-details {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.sat-details span span {
+  color: var(--color-cyan);
+}
+
+/* ==========================================================================
+   HUD Right - Observatory Controls
+   ========================================================================== */
+.hud-right {
+  grid-area: right;
+}
+
+.control-group {
+  margin-bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.control-group label {
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  color: var(--color-muted);
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+}
+
+.control-group label span {
+  color: var(--color-cyan);
+  font-family: var(--font-mono);
+}
+
+/* Cyber Slider */
+.cyber-slider {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+  border-radius: 3px;
+  border: 1px solid rgba(0, 240, 255, 0.1);
+}
+
+.cyber-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: var(--color-cyan);
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 8px var(--color-cyan);
+  transition: transform 0.1s ease;
+}
+
+.cyber-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+/* Toggle Switches */
+.toggle-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+.toggle-item span {
+  font-size: 0.95rem;
+  text-transform: uppercase;
+}
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 42px;
+  height: 20px;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-color: rgba(255, 255, 255, 0.1);
+  transition: .2s;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.slider:before {
+  position: absolute;
+  content: "";
+  height: 12px;
+  width: 12px;
+  left: 3px;
+  bottom: 3px;
+  background-color: var(--color-muted);
+  transition: .2s;
+  border-radius: 50%;
+}
+
+input:checked + .slider {
+  background-color: rgba(0, 240, 255, 0.15);
+  border-color: var(--color-cyan);
+}
+
+input:checked + .slider:before {
+  transform: translateX(22px);
+  background-color: var(--color-cyan);
+  box-shadow: 0 0 6px var(--color-cyan);
+}
+
+/* Interactive Action Buttons */
+.cyber-btn {
+  background: rgba(0, 240, 255, 0.05);
+  border: 1px solid var(--color-cyan);
+  color: var(--color-cyan);
+  font-family: var(--font-hud);
+  font-size: 0.95rem;
+  font-weight: 700;
+  padding: 12px;
+  width: 100%;
+  cursor: pointer;
+  text-transform: uppercase;
+  position: relative;
+  transition: all 0.2s ease;
+  letter-spacing: 0.08em;
+  margin-top: 10px;
+}
+
+.cyber-btn:hover {
+  background: var(--color-cyan);
+  color: var(--bg-deep);
+  box-shadow: 0 0 15px var(--color-cyan);
+  transform: translateY(-1px);
+}
+
+.cyber-btn::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: 15px;
+  width: 10px;
+  height: 3px;
+  background-color: var(--bg-deep);
+  border-left: 1px solid var(--color-cyan);
+  border-right: 1px solid var(--color-cyan);
+}
+
+/* ==========================================================================
+   HUD Bottom - Telemetry Feed Terminal
+   ========================================================================== */
+.hud-bottom {
+  grid-area: bottom;
+}
+
+.terminal-console {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: rgba(0, 240, 255, 0.7);
+  background: rgba(0, 0, 3, 0.6);
+  border: 1px solid rgba(0, 240, 255, 0.08);
+  margin: 15px;
+  padding: 10px 15px;
+  overflow-y: auto;
+  border-radius: 2px;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.8);
+}
+
+.terminal-console::-webkit-scrollbar {
+  width: 4px;
+}
+.terminal-console::-webkit-scrollbar-track {
+  background: rgba(0,0,0,0.2);
+}
+.terminal-console::-webkit-scrollbar-thumb {
+  background: rgba(0, 240, 255, 0.15);
+}
+
+.terminal-row {
+  line-height: 1.4;
+  margin-bottom: 4px;
+  white-space: pre-wrap;
+}
+
+.terminal-row.stamp {
+  color: var(--color-muted);
+}
+
+.terminal-row.info {
+  color: var(--color-cyan);
+}
+
+.terminal-row.success {
+  color: var(--color-green);
+}
+
+.terminal-row.warning {
+  color: var(--color-orange);
+}
+
+/* ==========================================================================
+   HUD Bottom Right - Audio Visualizer & Diagnostics
+   ========================================================================== */
+.hud-bottom-right {
+  grid-area: bottom-right;
+}
+
+.visualizer-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px;
+  gap: 15px;
+  flex: 1;
+}
+
+.vis-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.vis-title {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  display: flex;
+  justify-content: space-between;
+}
+
+.vis-title span {
+  color: var(--color-cyan);
+}
+
+.vis-canvas {
+  width: 100%;
+  height: 60px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.03);
+  border-radius: 2px;
+}
+
+/* ==========================================================================
+   Animations
+   ========================================================================== */
+@keyframes pulse-glow {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 8px var(--color-cyan);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.8);
+    box-shadow: 0 0 3px var(--color-cyan);
+  }
+}
+
+/* Responsive Scaling for smaller displays */
+@media (max-width: 1100px) {
+  #hud-container {
+    grid-template-columns: 280px 1fr 280px;
+    grid-template-rows: 60px 1fr 180px;
+    padding: 10px;
+    gap: 10px;
+  }
+  .hud-header h1 {
+    font-size: 1.3rem;
+  }
+}
+
+/* Hide mobile tabs on desktop */
+.mobile-tabs {
+  display: none;
+}
+
+/* ==========================================================================
+   AI Telemetry Lab Modal Styles
+   ========================================================================== */
+.ai-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(1, 2, 6, 0.82);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 10000;
+  padding: 20px;
+  backdrop-filter: blur(8px);
+}
+
+.ai-modal-content {
+  width: 100%;
+  max-width: 680px;
+  background: var(--glass-bg);
+  border: 1px solid var(--color-orange);
+  box-shadow: inset 0 0 25px rgba(255, 170, 0, 0.05), 0 12px 40px 0 rgba(0, 0, 0, 0.9);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.ai-modal-content:hover {
+  border-color: var(--color-orange);
+  box-shadow: inset 0 0 30px rgba(255, 170, 0, 0.08), 0 12px 45px 0 rgba(0, 0, 0, 0.95);
+}
+
+.close-btn {
+  background: transparent;
+  border: none;
+  color: var(--color-orange);
+  font-size: 1.8rem;
+  cursor: pointer;
+  line-height: 1;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.close-btn:hover {
+  color: #fff;
+  transform: scale(1.1);
+}
+
+.ai-modal-body {
+  padding: 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.ai-info-text {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--color-muted);
+  line-height: 1.4;
+  border-left: 2px solid var(--color-orange);
+  padding-left: 10px;
+}
+
+.ai-workspace {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 20px;
+}
+
+.ai-params-section {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.ai-status-card {
+  background: rgba(0, 0, 3, 0.5);
+  border: 1px solid rgba(255, 170, 0, 0.15);
+  padding: 12px;
+  border-radius: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+
+.ai-status-row {
+  display: flex;
+  justify-content: space-between;
+}
+
+.ai-charts-section {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.chart-box {
+  background: rgba(0,0,0,0.3);
+  border: 1px solid rgba(255,255,255,0.03);
+  border-radius: 2px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chart-title {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+}
+
+.ai-canvas {
+  width: 100%;
+  height: 110px;
+  background: rgba(0, 0, 3, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.training-pulse {
+  animation: train-pulse 1.2s infinite ease-in-out;
+  color: var(--color-orange) !important;
+}
+
+@keyframes train-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+@media (max-width: 650px) {
+  .ai-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   Mobile Responsive Navigation Override (Cascade End)
+   ========================================================================== */
+@media (max-width: 900px) {
+  .mobile-tabs {
+    display: flex !important;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 60px;
+    background: rgba(6, 10, 24, 0.85);
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+    border-top: 1px solid rgba(0, 240, 255, 0.2);
+    z-index: 10005;
+    justify-content: space-around;
+    align-items: center;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  
+  .mobile-tab-btn {
+    background: transparent;
+    border: none;
+    color: var(--color-muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-hud);
+    font-size: 0.7rem;
+    font-weight: 700;
+    gap: 3px;
+    cursor: pointer;
+    flex: 1;
+    height: 100%;
+    transition: all 0.2s ease;
+  }
+
+  .mobile-tab-btn svg {
+    opacity: 0.6;
+    stroke: var(--color-muted);
+    transition: all 0.2s ease;
+  }
+
+  .mobile-tab-btn:hover,
+  .mobile-tab-btn.active {
+    color: var(--color-cyan);
+    text-shadow: 0 0 8px rgba(0, 240, 255, 0.5);
+  }
+
+  .mobile-tab-btn.active svg {
+    opacity: 1;
+    stroke: var(--color-cyan);
+    filter: drop-shadow(0 0 5px var(--color-cyan));
+  }
+
+  /* Hide all overlay panels by default on mobile */
+  .hud-left,
+  .hud-right,
+  .hud-bottom,
+  .hud-bottom-right {
+    display: none !important;
+  }
+
+  /* Override layouts to display full width/height when active */
+  body.tab-active-targets .hud-left {
+    display: flex !important;
+    position: absolute;
+    top: 85px;
+    left: 10px;
+    right: 10px;
+    bottom: 75px;
+    z-index: 99;
+    height: auto !important;
+  }
+
+  body.tab-active-calibrate .hud-right {
+    display: flex !important;
+    position: absolute;
+    top: 85px;
+    left: 10px;
+    right: 10px;
+    bottom: 75px;
+    z-index: 99;
+    height: auto !important;
+  }
+
+  #hud-container {
+    grid-template-columns: 1fr !important;
+    grid-template-rows: 65px 1fr !important;
+    grid-template-areas:
+      "header"
+      "center" !important;
+    padding: 10px 10px 70px 10px !important;
+    height: 100% !important;
+  }
+
+  .hud-header {
+    grid-area: header;
+    clip-path: none;
+    border-radius: 4px;
+  }
+
+  /* Adjust AI Lab Modal on mobile screens */
+  .ai-modal-content {
+    max-height: 85vh;
+    width: 95%;
+  }
+
+  .ai-workspace {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    max-height: 55vh;
+    overflow-y: auto;
+  }
+
+  .ai-canvas {
+    height: 90px;
+  }
+}
