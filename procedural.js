@@ -3,7 +3,7 @@
  * Generates high-fidelity textures using HTML5 Canvas and 3D Value Noise.
  */
 
-const ProceduralTextures = (() => {
+export const ProceduralTextures = (() => {
   // Simple 3D Value Noise implementation
   const kMaxTable = 256;
   const kTableMask = kMaxTable - 1;
@@ -353,8 +353,3 @@ const ProceduralTextures = (() => {
     generateNebulaBackground
   };
 })();
-
-// Export for node or browser
-if (typeof module !== 'undefined') {
-  module.exports = ProceduralTextures;
-}

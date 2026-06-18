@@ -4,7 +4,7 @@
  * space wind noise generators, FM synthesis, and delay feedback loops).
  */
 
-const SpaceAudio = (() => {
+export const SpaceAudio = (() => {
   let audioCtx = null;
   let masterGain = null;
   let analyser = null;
@@ -247,28 +247,102 @@ const SpaceAudio = (() => {
   }
 
   /**
-   * Sci-Fi Mechanical Click Feedbacks.
-   * Sweeps frequency down rapidly in a tiny fraction of time.
+   * Helper to create a spatialized Web Audio PannerNode.
+   * Pan ranges from -1.5 (left) to 1.5 (right).
    */
-  function playClick() {
-    if (!audioCtx || !isPlaying) return;
-    if (audioCtx.state === 'suspended') return;
+  function createPanner(panValue = 0) {
+    if (!audioCtx) return null;
+    const panner = audioCtx.createPanner();
+    panner.panningModel = 'HRTF';
+    panner.distanceModel = 'inverse';
+    
+    // Set source position based on panning argument
+    panner.positionX.setValueAtTime(panValue, audioCtx.currentTime);
+    panner.positionY.setValueAtTime(0, audioCtx.currentTime);
+    panner.positionZ.setValueAtTime(0, audioCtx.currentTime);
+    
+    // Configure listener
+    if (audioCtx.listener) {
+      const listener = audioCtx.listener;
+      if (listener.positionX) {
+        listener.positionX.setValueAtTime(0, audioCtx.currentTime);
+        listener.positionY.setValueAtTime(0, audioCtx.currentTime);
+        listener.positionZ.setValueAtTime(0, audioCtx.currentTime);
+        listener.forwardX.setValueAtTime(0, audioCtx.currentTime);
+        listener.forwardY.setValueAtTime(0, audioCtx.currentTime);
+        listener.forwardZ.setValueAtTime(-1, audioCtx.currentTime);
+        listener.upX.setValueAtTime(0, audioCtx.currentTime);
+        listener.upY.setValueAtTime(1, audioCtx.currentTime);
+        listener.upZ.setValueAtTime(0, audioCtx.currentTime);
+      } else {
+        listener.setPosition(0, 0, 0);
+        listener.setOrientation(0, 0, -1, 0, 1, 0);
+      }
+    }
+    return panner;
+  }
 
-    const osc = audioCtx.createOscillator();
-    const gainNode = audioCtx.createGain();
+  /**
+   * Sci-Fi Mechanical Click Feedbacks.
+   * Uses a dual-oscillator synthesis model to create a realistic mechanical click transient.
+   */
+  function playClick(panValue = 0) {
+    if (!audioCtx) {
+      init();
+    }
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
 
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(2200, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.04);
+    // 1. High frequency transient chirp (the "click" onset)
+    const clickOsc = audioCtx.createOscillator();
+    const clickGain = audioCtx.createGain();
+    clickOsc.type = 'sine';
+    clickOsc.frequency.setValueAtTime(4200, audioCtx.currentTime);
+    clickOsc.frequency.exponentialRampToValueAtTime(700, audioCtx.currentTime + 0.012);
+    clickGain.gain.setValueAtTime(0.06 * (volume / 0.75), audioCtx.currentTime);
+    clickGain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.012);
 
-    gainNode.gain.setValueAtTime(0.12 * (volume / 0.75), audioCtx.currentTime);
-    gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.04);
+    // 2. Warmer body decay (the mechanical button travel)
+    const bodyOsc = audioCtx.createOscillator();
+    const bodyGain = audioCtx.createGain();
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(1400, audioCtx.currentTime);
+    bodyOsc.frequency.exponentialRampToValueAtTime(120, audioCtx.currentTime + 0.035);
+    bodyGain.gain.setValueAtTime(0.09 * (volume / 0.75), audioCtx.currentTime);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.035);
 
-    osc.connect(gainNode);
-    gainNode.connect(analyser);
+    const panner = createPanner(panValue);
 
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.05);
+    clickOsc.connect(clickGain);
+    bodyOsc.connect(bodyGain);
+
+    if (panner) {
+      clickGain.connect(panner);
+      bodyGain.connect(panner);
+      panner.connect(analyser);
+    } else {
+      clickGain.connect(analyser);
+      bodyGain.connect(analyser);
+    }
+
+    clickOsc.start();
+    bodyOsc.start();
+
+    clickOsc.stop(audioCtx.currentTime + 0.02);
+    bodyOsc.stop(audioCtx.currentTime + 0.05);
+
+    // Cleanup nodes
+    setTimeout(() => {
+      try {
+        clickOsc.disconnect();
+        bodyOsc.disconnect();
+        clickGain.disconnect();
+        bodyGain.disconnect();
+        if (panner) panner.disconnect();
+      } catch (err) {}
+    }, 200);
   }
 
   /**
@@ -276,9 +350,14 @@ const SpaceAudio = (() => {
    * Uses Carrier and Modulator oscillators to generate metallic, resonant pings
    * and routes them through a stereo feedback delay network for massive space feeling.
    */
-  function playTelemetryPing(frequency = 1100, isError = false) {
-    if (!audioCtx || !isPlaying) return;
-    if (audioCtx.state === 'suspended') return;
+  function playTelemetryPing(frequency = 1100, isError = false, panValue = 0) {
+    if (!audioCtx) {
+      init();
+    }
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
 
     // Carrier Oscillator
     const carrier = audioCtx.createOscillator();
@@ -300,7 +379,7 @@ const SpaceAudio = (() => {
     // Envelope for main carrier volume
     const envelope = audioCtx.createGain();
     envelope.gain.setValueAtTime(0.15 * (volume / 0.75), audioCtx.currentTime);
-    envelope.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + (isError ? 0.45 : 0.3));
+    envelope.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + (isError ? 0.6 : 0.4));
 
     // FM Connections
     modulator.connect(modGain);
@@ -319,17 +398,143 @@ const SpaceAudio = (() => {
     delayNode.connect(delayFeedback);
     delayFeedback.connect(delayNode);
 
-    // Connect dry sound and delayed wet sound to master analyzer
-    envelope.connect(analyser);
-    delayNode.connect(analyser);
+    const panner = createPanner(panValue);
+
+    // Connect dry sound and delayed wet sound to panner (or directly to analyzer if panner is null)
+    if (panner) {
+      envelope.connect(panner);
+      delayNode.connect(panner);
+      panner.connect(analyser);
+    } else {
+      envelope.connect(analyser);
+      delayNode.connect(analyser);
+    }
 
     // Start FM oscillators
     carrier.start();
     modulator.start();
     
     // Stop FM oscillators after decay completes
-    carrier.stop(audioCtx.currentTime + 0.6);
-    modulator.stop(audioCtx.currentTime + 0.6);
+    carrier.stop(audioCtx.currentTime + 0.8);
+    modulator.stop(audioCtx.currentTime + 0.8);
+
+    // Cleanup nodes to prevent leaks
+    setTimeout(() => {
+      try {
+        carrier.disconnect();
+        modulator.disconnect();
+        modGain.disconnect();
+        envelope.disconnect();
+        delayNode.disconnect();
+        delayFeedback.disconnect();
+        if (panner) panner.disconnect();
+      } catch (err) {}
+    }, 2000);
+  }
+
+  /**
+   * Play dynamic arpeggiated chimes for system state changes (Enable/Disable).
+   * Generates beautiful sweeping melodies that pan from speaker to speaker.
+   */
+  function playSystemChime(isEnable = true, panValue = 0) {
+    if (!audioCtx) {
+      init();
+    }
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+
+    const now = audioCtx.currentTime;
+    const notes = isEnable ? [523.25, 659.25, 783.99, 1046.50] : [880.0, 659.25, 440.0];
+    const duration = isEnable ? 0.08 : 0.12;
+
+    notes.forEach((freq, idx) => {
+      const time = now + idx * duration;
+      
+      const osc = audioCtx.createOscillator();
+      const gainNode = audioCtx.createGain();
+      
+      osc.type = isEnable ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq, time);
+      
+      gainNode.gain.setValueAtTime(0.0, time);
+      gainNode.gain.linearRampToValueAtTime(0.12 * (volume / 0.75), time + 0.02);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, time + (isEnable ? 0.3 : 0.45));
+
+      // Auto panning sweep!
+      let currentPan = panValue;
+      if (panValue === 0) {
+        const factor = idx / (notes.length - 1);
+        currentPan = isEnable ? -1.0 + factor * 2.0 : 1.0 - factor * 2.0;
+      }
+      
+      const panner = createPanner(currentPan);
+
+      osc.connect(gainNode);
+      if (panner) {
+        gainNode.connect(panner);
+        panner.connect(analyser);
+      } else {
+        gainNode.connect(analyser);
+      }
+
+      osc.start(time);
+      osc.stop(time + (isEnable ? 0.4 : 0.6));
+
+      // Cleanup
+      setTimeout(() => {
+        try {
+          osc.disconnect();
+          gainNode.disconnect();
+          if (panner) panner.disconnect();
+        } catch (err) {}
+      }, (idx * duration + 1) * 1000);
+    });
+  }
+
+  /**
+   * Ultra-short, quiet mechanical tick for sliders and dials.
+   * Emulates physical detents/notches.
+   */
+  function playDialTick(panValue = 0) {
+    if (!audioCtx) {
+      init();
+    }
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+
+    const osc = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    const panner = createPanner(panValue);
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(5500, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1000, audioCtx.currentTime + 0.006);
+
+    gainNode.gain.setValueAtTime(0.018 * (volume / 0.75), audioCtx.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.006);
+
+    osc.connect(gainNode);
+    if (panner) {
+      gainNode.connect(panner);
+      panner.connect(analyser);
+    } else {
+      gainNode.connect(analyser);
+    }
+
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.01);
+
+    setTimeout(() => {
+      try {
+        osc.disconnect();
+        gainNode.disconnect();
+        if (panner) panner.disconnect();
+      } catch (err) {}
+    }, 100);
   }
 
   let telemetryInterval = null;
@@ -394,12 +599,9 @@ const SpaceAudio = (() => {
     setQuality,
     playClick,
     playTelemetryPing,
+    playSystemChime,
+    playDialTick,
     updateVisualizer,
     getAudioState: () => isPlaying
   };
 })();
-
-// Export for node or browser
-if (typeof module !== 'undefined') {
-  module.exports = SpaceAudio;
-}

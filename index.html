@@ -2,14 +2,98 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <script>
+    function sendLog(type, msg) {
+      fetch('/log', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: type, message: msg })
+      }).catch(() => {});
+    }
+
+    const originalLog = console.log;
+    const originalError = console.error;
+    const originalWarn = console.warn;
+
+    console.log = function(...args) {
+      originalLog.apply(console, args);
+      sendLog('log', args.join(' '));
+    };
+    console.error = function(...args) {
+      originalError.apply(console, args);
+      sendLog('error', args.join(' '));
+    };
+    console.warn = function(...args) {
+      originalWarn.apply(console, args);
+      sendLog('warn', args.join(' '));
+    };
+
+    window.addEventListener('error', function(e) {
+      sendLog('error', e.message + ' at ' + e.filename + ':' + e.lineno + ':' + e.colno);
+      var overlay = document.createElement('div');
+      overlay.style.position = 'fixed';
+      overlay.style.top = '10px';
+      overlay.style.left = '10px';
+      overlay.style.right = '10px';
+      overlay.style.background = 'rgba(255, 0, 0, 0.9)';
+      overlay.style.color = '#fff';
+      overlay.style.padding = '20px';
+      overlay.style.zIndex = '999999';
+      overlay.style.fontFamily = 'monospace';
+      overlay.style.fontSize = '14px';
+      overlay.style.whiteSpace = 'pre-wrap';
+      overlay.style.border = '2px solid white';
+      overlay.style.boxShadow = '0 0 20px rgba(0,0,0,0.5)';
+      overlay.innerHTML = '<strong>CRITICAL RUNTIME ERROR:</strong><br><br>' + e.message + '<br>at ' + e.filename + ':' + e.lineno + ':' + e.colno;
+      document.body.appendChild(overlay);
+    });
+    window.addEventListener('unhandledrejection', function(e) {
+      const reason = e.reason ? (e.reason.message || e.reason) : 'Unknown reason';
+      sendLog('unhandledrejection', reason);
+      var overlay = document.createElement('div');
+      overlay.style.position = 'fixed';
+      overlay.style.top = '10px';
+      overlay.style.left = '10px';
+      overlay.style.right = '10px';
+      overlay.style.background = 'rgba(255, 120, 0, 0.9)';
+      overlay.style.color = '#fff';
+      overlay.style.padding = '20px';
+      overlay.style.zIndex = '999999';
+      overlay.style.fontFamily = 'monospace';
+      overlay.style.fontSize = '14px';
+      overlay.style.whiteSpace = 'pre-wrap';
+      overlay.style.border = '2px solid white';
+      overlay.style.boxShadow = '0 0 20px rgba(0,0,0,0.5)';
+      overlay.innerHTML = '<strong>UNHANDLED PROMISE REJECTION:</strong><br><br>' + reason;
+      document.body.appendChild(overlay);
+    });
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cosmic Observatory | Interactive 3D Space Telemetry & Orbit Tracker</title>
   <meta name="description" content="An interactive 3D WebGL space observatory and telemetry console showing orbital paths, satellites, and real-time simulations with procedural audio synthesis.">
   
+  <!-- Security: Content Security Policy -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; script-src 'self' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://cdn.jsdelivr.net; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none';">
+
   <!-- SEO & Social Meta Tags -->
   <meta property="og:title" content="Cosmic Observatory - Interactive 3D Space Tracker">
   <meta property="og:description" content="Explore live simulated orbital paths of satellites revolving around a holographic Earth with synthetic audio synthesis.">
   <meta property="og:type" content="website">
+
+  <!-- Preconnect Google Fonts for performance -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+  <!-- PWA & Mobile Icons -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#00f0ff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="CosmicObs">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
 
   <!-- Core Stylesheet -->
   <link rel="stylesheet" href="style.css?v=2.0">
@@ -18,6 +102,12 @@
 
   <!-- Retro CRT Scanline and Screen Overlay Grid -->
   <div class="overlay-screen"></div>
+
+  <!-- System Alert Banner -->
+  <div id="system-alert-banner" class="system-alert-banner" style="display: none;">
+    <div class="alert-header">⚠️ DANGER: TELEMETRY DRIFT</div>
+    <div class="alert-text" id="system-alert-message">SOLAR EMISSION DETECTED. ADJUST CALIBRATION SLIDERS TO RE-ALIGN.</div>
+  </div>
 
   <!-- WebGL Render Canvas Container -->
   <main id="canvas-container"></main>
@@ -198,6 +288,19 @@
           Reset View Vector
         </button>
 
+        <hr style="border: 0; border-top: 1px solid rgba(0, 240, 255, 0.1); margin: 12px 0;">
+
+        <!-- Persisted Snapshot Gallery -->
+        <div class="control-group">
+          <label>Telemetry Snapshots</label>
+          <button class="cyber-btn" id="capture-snapshot-btn" style="border-color: var(--color-cyan); margin-top: 5px;">
+            Capture State Snapshot
+          </button>
+          <div class="snapshot-gallery" id="snapshot-gallery-container">
+            <div class="no-snapshots" id="no-snapshots-label">NO PERSISTED CAPTURES</div>
+          </div>
+        </div>
+
         <!-- AI Telemetry Lab Open -->
         <button class="cyber-btn" id="open-ai-btn" style="border-color: var(--color-orange); color: var(--color-orange); background: rgba(255, 170, 0, 0.03); margin-top: 15px;">
           Launch AI Telemetry Lab
@@ -337,16 +440,21 @@
     </div>
   </div>
 
-  <!-- CDN Script Imports (Three.js, OrbitControls, GSAP, TensorFlow.js) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest"></script>
+  <!-- CDN Script Imports with Subresource Integrity (SRI) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js" integrity="sha384-wagZhIFgY4hD+7awjQjR4e2E294y6J2HSnd8eTNc15ZubTeQeVRZwhQJ+W6hnBsf" crossorigin="anonymous"></script>
+  
+  <!-- Three.js Post-Processing CDN Scripts with SRI validation -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js" integrity="sha384-GkidzTYmQg24v13sa3xhBBbvOLbVLO1QxfyKLdOWweQqNqS/iWwUst2T1fER2Xrg" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js" integrity="sha384-2EpLreWSFuZsk4hcSplXLhlHd/wzvDNF907bTGIXSXM0SlhJNzy4YK0DhBFvkFEs" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js" integrity="sha384-I3lsvPeDJYFrEAzn/TA0yhc/SCYKwpyfyq8lKzHYKohu43H9f7xc/Q9ZWgSVUDl3" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js" integrity="sha384-nhO9toQuMo5osCuA0l+YFpSqscZWxDu251Bnho2gD3kSPv1neEwHg0LyEmrA+mPj" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js" integrity="sha384-mY+ii969jnDCI2HjRHftH2NZVkIO5ZGUkcnGCg3oVJ3kVstWQXwerYWBg+nbUG4R" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js" integrity="sha384-aVQ2QnWkoxhOefDB0YZB64OPVzujvccydpcC7UqMDJUK0ChwA382zOHmrWHGDRRa" crossorigin="anonymous"></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js" integrity="sha384-d+vyQ0dYcymoP8ndq2hW7FGC50nqGdXUEgoOUGxbbkAJwZqL7h+jKN0GGgn9hFDS" crossorigin="anonymous"></script>
 
   <!-- Local App Modules -->
-  <script src="procedural.js?v=2.0"></script>
-  <script src="audio.js?v=2.0"></script>
-  <script src="ml.js?v=2.0"></script>
-  <script src="app.js?v=2.0"></script>
+  <script type="module" src="app.js?v=2.0"></script>
 </body>
 </html>

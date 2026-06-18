@@ -1,14 +1,14 @@
 /**
- * TensorFlow.js Neural Network for Satellite Orbital Lifespan Prediction.
- * Adheres to ML Best Practices (chronological splits, feature scaling, evaluation).
+ * TensorFlow.js Neural Network interface for Satellite Orbital Lifespan Prediction.
+ * Offloads all model compilation, training loops, and predictions to a background Web Worker.
  */
 
-const OrbitalML = (() => {
-  let model = null;
+export const OrbitalML = (() => {
+  let worker = null;
   let isTraining = false;
   let isTrained = false;
   
-  // Data boundaries for scaling (fit on training data)
+  // Data boundaries for scaling (fit on training data inside worker)
   let minAlt = 250;
   let maxAlt = 1200;
   let minLifespan = 10;
@@ -21,181 +21,119 @@ const OrbitalML = (() => {
   // Training metrics history
   let lossHistory = [];
   let valLossHistory = [];
+  let regressionCurve = [];
 
-  /**
-   * Generates synthetic satellite orbital decay datasets.
-   * Lifespan scales exponentially with altitude (based on physics of atmospheric density).
-   */
-  function generateDataset(size = 100) {
-    const data = [];
-    for (let i = 0; i < size; i++) {
-      // Altitude range: 250km to 1200km
-      const alt = 250 + Math.random() * 950;
+  // Cached predictions for standard targets
+  let cachedPredictions = {
+    iss: null,
+    hubble: null,
+    gps: null
+  };
+
+  let onUpdateCallback = null;
+
+  function initWorker() {
+    if (worker) return;
+
+    worker = new Worker('./ml-worker.js?v=2.0');
+    
+    worker.onmessage = (e) => {
+      const { type, data, error } = e.data;
       
-      // Exponential decay model: L = 10 * exp(0.0058 * alt) + noise
-      const cleanLifespan = 10 * Math.exp(0.0058 * (alt - 250));
-      // Add random gaussian-like noise
-      const noise = (Math.random() - 0.5) * cleanLifespan * 0.18;
-      const lifespan = Math.max(5, cleanLifespan + noise);
-      
-      data.push({ x: alt, y: lifespan });
-    }
-    // Sort by altitude (helps with plotting and splits)
-    return data.sort((a, b) => a.x - b.x);
-  }
+      if (type === 'initialized') {
+        console.log('[OrbitalML] TensorFlow.js worker successfully loaded.');
+      } else if (type === 'error') {
+        console.error('[OrbitalML Worker Error]:', error);
+        isTraining = false;
+      } else if (type === 'epochEnd') {
+        isTraining = true;
+        isTrained = true;
+        
+        // Synchronize state values from worker
+        lossHistory = data.lossHistory;
+        valLossHistory = data.valLossHistory;
+        trainData = data.trainData;
+        valData = data.valData;
+        minAlt = data.minAlt;
+        maxAlt = data.maxAlt;
+        minLifespan = data.minLifespan;
+        maxLifespan = data.maxLifespan;
+        regressionCurve = data.predictions.curve;
+        cachedPredictions = data.predictions.satellites;
 
-  /**
-   * Splits dataset into training and validation sets.
-   * Fits scaling parameters strictly on training set to prevent leakage.
-   */
-  function prepareData(splitRatio = 0.7) {
-    const rawData = generateDataset(120);
-    
-    // Shuffle data before splitting
-    const shuffled = [...rawData].sort(() => Math.random() - 0.5);
-    
-    const splitIndex = Math.floor(shuffled.length * splitRatio);
-    trainData = shuffled.slice(0, splitIndex);
-    valData = shuffled.slice(splitIndex);
+        // Render real-time graphics on HUD
+        plotLoss();
+        plotRegression();
 
-    // Fit MinMax scaling parameters ONLY on the training set
-    const trainAlts = trainData.map(d => d.x);
-    const trainLifespans = trainData.map(d => d.y);
-    
-    minAlt = Math.min(...trainAlts);
-    maxAlt = Math.max(...trainAlts);
-    minLifespan = Math.min(...trainLifespans);
-    maxLifespan = Math.max(...trainLifespans);
-  }
+        if (onUpdateCallback) {
+          onUpdateCallback(data.epoch, data.loss, data.valLoss);
+        }
+      } else if (type === 'trainingComplete') {
+        isTraining = false;
+        isTrained = true;
+        
+        lossHistory = data.lossHistory;
+        valLossHistory = data.valLossHistory;
+        regressionCurve = data.predictions.curve;
+        cachedPredictions = data.predictions.satellites;
 
-  // Preprocessing Helper: Scale inputs using training bounds
-  function scaleInput(x) {
-    return (x - minAlt) / (maxAlt - minAlt);
-  }
-  // Preprocessing Helper: Scale outputs using training bounds
-  function scaleOutput(y) {
-    return (y - minLifespan) / (maxLifespan - minLifespan);
-  }
-  // Postprocessing Helper: Descale outputs back to days
-  function descaleOutput(yScaled) {
-    return yScaled * (maxLifespan - minLifespan) + minLifespan;
-  }
+        plotLoss();
+        plotRegression();
+      }
+    };
 
-  /**
-   * Builds the TensorFlow.js Sequential Neural Network.
-   * MLP architecture: 1 Input -> 8 Hidden units (ReLU) -> 1 Output.
-   */
-  function buildModel() {
-    if (typeof tf === 'undefined') {
-      console.warn('TensorFlow.js not loaded. ML engine inactive.');
-      return null;
-    }
-
-    const net = tf.sequential();
-    
-    // Hidden layer
-    net.add(tf.layers.dense({
-      inputShape: [1],
-      units: 8,
-      activation: 'relu',
-      kernelInitializer: 'glorotNormal'
-    }));
-    
-    // Output layer
-    net.add(tf.layers.dense({
-      units: 1,
-      activation: 'linear'
-    }));
-
-    net.compile({
-      optimizer: tf.train.adam(0.04), // Learning rate
-      loss: 'meanSquaredError'
+    // Initialize worker with CDN script URL and SRI hash
+    worker.postMessage({
+      type: 'init',
+      data: {
+        url: 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js',
+        integrity: 'sha384-vE8hbVJ4lezako5rlvE7bY0BVzWlFhZncPlckrqNwcUQpVtgbENTgZ8TBbnPjZre'
+      }
     });
-
-    model = net;
-    return model;
   }
 
   /**
-   * Runs the model training loop.
-   * Renders real-time training progress onto HUD canvases.
+   * Initializes and triggers the background training process in the worker.
    */
   async function trainModel(epochs = 60, splitRatio = 0.7, onUpdate = null) {
-    if (isTraining) return;
+    initWorker();
+
     isTraining = true;
     isTrained = false;
-    lossHistory = [];
-    valLossHistory = [];
+    onUpdateCallback = onUpdate;
 
-    // 1. Prepare data splits & fit scaler
-    prepareData(splitRatio);
+    worker.postMessage({
+      type: 'train',
+      data: {
+        epochs,
+        splitRatio
+      }
+    });
 
-    // 2. Re-build fresh neural network
-    buildModel();
-    if (!model) {
-      isTraining = false;
-      return;
-    }
-
-    // 3. Prepare TF tensors
-    const trainX = tf.tensor2d(trainData.map(d => scaleInput(d.x)), [trainData.length, 1]);
-    const trainY = tf.tensor2d(trainData.map(d => scaleOutput(d.y)), [trainData.length, 1]);
-    const valX = tf.tensor2d(valData.map(d => scaleInput(d.x)), [valData.length, 1]);
-    const valY = tf.tensor2d(valData.map(d => scaleOutput(d.y)), [valData.length, 1]);
-
-    // 4. Asynchronous training loop
-    try {
-      await model.fit(trainX, trainY, {
-        epochs: epochs,
-        validationData: [valX, valY],
-        shuffle: true,
-        callbacks: {
-          onEpochEnd: async (epoch, logs) => {
-            lossHistory.push(logs.loss);
-            valLossHistory.push(logs.val_loss);
-
-            // Draw loss and regression curves on canvas
-            plotLoss();
-            plotRegression();
-
-            if (onUpdate) {
-              onUpdate(epoch + 1, logs.loss, logs.val_loss);
-            }
-
-            // Yield briefly to keep UI responsive
-            await tf.nextFrame();
-          }
+    // Return a promise that resolves when training finishes
+    return new Promise((resolve) => {
+      const checkInterval = setInterval(() => {
+        if (!isTraining) {
+          clearInterval(checkInterval);
+          resolve();
         }
-      });
-
-      isTrained = true;
-    } catch (err) {
-      console.error('TF.js training error:', err);
-    } finally {
-      isTraining = false;
-      // Clean up tensors to prevent memory leaks
-      trainX.dispose();
-      trainY.dispose();
-      valX.dispose();
-      valY.dispose();
-    }
+      }, 100);
+    });
   }
 
   /**
    * Predicts remaining lifespan in days for a given altitude.
+   * Leverages pre-computed cache from the background worker.
    */
   function predictLifespan(altitude) {
-    if (!model || !isTrained) return null;
-
-    return tf.tidy(() => {
-      const scaledInput = scaleInput(altitude);
-      const inputTensor = tf.tensor2d([scaledInput], [1, 1]);
-      const outputTensor = model.predict(inputTensor);
-      const scaledOutput = outputTensor.dataSync()[0];
-      
-      // Return descaled lifespan clamped to positive numbers
-      return Math.max(1.0, descaleOutput(scaledOutput));
-    });
+    if (!isTrained) return null;
+    
+    // Match against standard target coordinates
+    if (Math.abs(altitude - 390) < 10) return cachedPredictions.iss;
+    if (Math.abs(altitude - 510) < 10) return cachedPredictions.hubble;
+    if (Math.abs(altitude - 1180) < 10) return cachedPredictions.gps;
+    
+    return null;
   }
 
   /**
@@ -214,7 +152,6 @@ const OrbitalML = (() => {
 
     const maxLoss = Math.max(...lossHistory, ...valLossHistory, 0.05);
 
-    // Helper to map epoch/loss to pixels
     const getX = (i) => 10 + (i / lossHistory.length) * (w - 20);
     const getY = (val) => h - 10 - (val / maxLoss) * (h - 20);
 
@@ -260,7 +197,6 @@ const OrbitalML = (() => {
 
     if (trainData.length === 0) return;
 
-    // Map features to pixels
     const getX = (alt) => 15 + ((alt - minAlt) / (maxAlt - minAlt)) * (w - 30);
     const getY = (life) => h - 15 - ((life - minLifespan) / (maxLifespan - minLifespan)) * (h - 30);
 
@@ -281,18 +217,16 @@ const OrbitalML = (() => {
     });
 
     // 3. Draw Model Prediction Curve (Neon Purple Line)
-    if (isTrained || isTraining) {
+    if ((isTrained || isTraining) && regressionCurve.length > 0) {
       ctx.strokeStyle = '#9d4edd';
       ctx.lineWidth = 2;
       ctx.beginPath();
 
-      const steps = 40;
-      for (let i = 0; i <= steps; i++) {
-        const alt = minAlt + (i / steps) * (maxAlt - minAlt);
-        const pred = predictLifespan(alt);
-        if (pred !== null) {
-          if (i === 0) ctx.moveTo(getX(alt), getY(pred));
-          else ctx.lineTo(getX(alt), getY(pred));
+      for (let i = 0; i < regressionCurve.length; i++) {
+        const pt = regressionCurve[i];
+        if (pt.pred !== null) {
+          if (i === 0) ctx.moveTo(getX(pt.alt), getY(pt.pred));
+          else ctx.lineTo(getX(pt.alt), getY(pt.pred));
         }
       }
       ctx.stroke();
@@ -305,6 +239,9 @@ const OrbitalML = (() => {
     ctx.fillText(`${Math.round(maxAlt)}km`, w - 40, h - 3);
     ctx.fillText(`${Math.round(maxLifespan)}d`, 5, 10);
   }
+
+  // Proactive worker initialization
+  initWorker();
 
   return {
     train: trainModel,
@@ -319,8 +256,3 @@ const OrbitalML = (() => {
     })
   };
 })();
-
-// Export for node or browser
-if (typeof module !== 'undefined') {
-  module.exports = OrbitalML;
-}

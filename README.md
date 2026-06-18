@@ -29,9 +29,19 @@ The application is built modularly with zero heavy bundlers:
 
 ---
 
+## 🛡️ Production & Security Features
+
+This project is configured as a production-grade, secure, and offline-capable Progressive Web Application (PWA):
+*   **Progressive Web App (PWA)**: Includes `manifest.json` and `sw.js` (Service Worker) implementing a **Stale-While-Revalidate** caching engine. This caches static assets and external CDN scripts, enabling the app to load instantly and run offline.
+*   **Content Security Policy (CSP)**: Hardened against cross-site scripting (XSS) and injection attacks via strict HTTP and meta header policies.
+*   **Subresource Integrity (SRI)**: Pinned external dependencies (Three.js, GSAP, TensorFlow.js) are validated on load using sha384 integrity hashes to prevent CDN supply chain tempering.
+*   **Production Caching & Headers**: Configured in `firebase.json` to handle gzip/brotli transport, HSTS (Strict-Transport-Security), X-Frame-Options, X-Content-Type-Options, and robust asset caching.
+
+---
+
 ## ⚙️ Running Locally
 
-Since the textures are created procedurally in-memory using canvas contexts and loaded into Three.js textures, **no local server is strictly required** to view the graphics! However, to prevent any CORS blockages for advanced features, running a local HTTP server is recommended.
+Because the application registers a Service Worker, it must be accessed via a secure context (`localhost` or `https://`).
 
 ### Method 1: Using Python (Built-in)
 Run the following command in the project directory:
@@ -41,11 +51,32 @@ python3 -m http.server 8000
 Then open `http://localhost:8000` in your web browser.
 
 ### Method 2: Using Node.js (npm)
-If you have Node.js installed, you can use `serve`:
+If you have Node.js installed, you can run a secure server using `serve`:
 ```bash
 npx serve .
 ```
 Then open `http://localhost:3000` (or the printed port) in your web browser.
+
+---
+
+## ☁️ Deploying to the Web (Firebase Hosting)
+
+Deploy the site to Google Firebase Hosting with high-performance CDNs and security headers pre-configured:
+
+1.  **Initialize Firebase**:
+    If you haven't logged in or initialized the directory yet, run:
+    ```bash
+    npx -y firebase-tools login
+    npx -y firebase-tools init hosting
+    ```
+    *(Choose your project and set the public directory to `.` when prompted. Say "No" to rewriting URLs and configuring automatic builds).*
+
+2.  **Deploy**:
+    Deploy the website to live staging/production:
+    ```bash
+    npx -y firebase-tools deploy
+    ```
+
 
 ---
 

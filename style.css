@@ -1,7 +1,6 @@
 /* ==========================================================================
    Design Tokens & Fonts
    ========================================================================== */
-@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap');
 
 :root {
   --font-hud: 'Rajdhani', sans-serif;
@@ -906,5 +905,210 @@ input:checked + .slider:before {
 
   .ai-canvas {
     height: 90px;
+  }
+}
+
+/* ==========================================================================
+   Upgraded UI: Snapshots & System Warnings
+   ========================================================================== */
+
+/* System Alert Banner */
+.system-alert-banner {
+  position: absolute;
+  top: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 90%;
+  max-width: 500px;
+  background: rgba(180, 0, 40, 0.82);
+  border: 1px solid var(--color-magenta);
+  box-shadow: 0 0 15px rgba(255, 0, 85, 0.4);
+  padding: 10px 15px;
+  border-radius: 4px;
+  text-align: center;
+  z-index: 9999;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: alarm-glow 1.5s infinite ease-in-out;
+}
+
+.alert-header {
+  font-family: var(--font-hud);
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.15em;
+  color: #fff;
+  margin-bottom: 2px;
+}
+
+.alert-text {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: #ffcccc;
+}
+
+@keyframes alarm-glow {
+  0%, 100% {
+    box-shadow: 0 0 15px rgba(255, 0, 85, 0.4);
+    border-color: var(--color-magenta);
+  }
+  50% {
+    box-shadow: 0 0 25px rgba(255, 0, 85, 0.7);
+    border-color: #fff;
+    background: rgba(220, 0, 50, 0.95);
+  }
+}
+
+/* Snapshot Gallery */
+.snapshot-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  max-height: 160px;
+  overflow-y: auto;
+  padding-right: 5px;
+}
+
+.snapshot-gallery::-webkit-scrollbar {
+  width: 4px;
+}
+.snapshot-gallery::-webkit-scrollbar-track {
+  background: rgba(0,0,0,0.2);
+}
+.snapshot-gallery::-webkit-scrollbar-thumb {
+  background: rgba(0, 240, 255, 0.2);
+}
+
+.no-snapshots {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--color-muted);
+  text-align: center;
+  padding: 15px 0;
+  border: 1px dashed rgba(0, 240, 255, 0.1);
+  border-radius: 2px;
+}
+
+.snapshot-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 3px;
+  padding: 5px;
+  transition: all 0.2s ease;
+}
+
+.snapshot-item:hover {
+  background: rgba(0, 240, 255, 0.04);
+  border-color: rgba(0, 240, 255, 0.2);
+}
+
+.snapshot-thumb {
+  width: 50px;
+  height: 35px;
+  object-fit: cover;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+}
+
+.snapshot-thumb:hover {
+  border-color: var(--color-cyan);
+}
+
+.snapshot-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.snapshot-time {
+  font-size: 0.72rem;
+  color: #fff;
+  font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snapshot-meta {
+  font-size: 0.65rem;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snapshot-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.snapshot-action-btn {
+  background: transparent;
+  border: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 2px;
+  transition: color 0.15s ease, background 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.snapshot-action-btn:hover {
+  color: var(--color-cyan);
+  background: rgba(0, 240, 255, 0.1);
+}
+
+.snapshot-action-btn.delete-btn:hover {
+  color: var(--color-magenta);
+  background: rgba(255, 0, 85, 0.1);
+}
+
+/* Modal style image overlay preview */
+.snapshot-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0,0,5,0.92);
+  z-index: 20000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  backdrop-filter: blur(12px);
+}
+
+.snapshot-preview-img {
+  max-width: 90%;
+  max-height: 75vh;
+  border: 2px solid var(--color-cyan);
+  box-shadow: 0 0 30px rgba(0, 240, 255, 0.3);
+  border-radius: 4px;
+}
+
+.snapshot-preview-details {
+  margin-top: 15px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--color-cyan);
+}
+
+/* Adjust warning alignment on mobile */
+@media (max-width: 900px) {
+  .system-alert-banner {
+    top: 75px;
+    width: calc(100% - 20px);
   }
 }
